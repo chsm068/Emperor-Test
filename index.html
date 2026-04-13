@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>资治通鉴·帝王鉴 (EMPI) 2.0</title>
+    <style>
+        :root {
+            --primary-gold: #c5a059;
+            --deep-red: #8b1a1a;
+            --ink-black: #2c2c2c;
+            --paper-bg: #fdf5e6;
+        }
+        body {
+            background-color: var(--ink-black);
+            background-image: url('https://www.transparenttextures.com/patterns/pinstriped-suit.png');
+            font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
+            margin: 0; padding: 20px; display: flex; justify-content: center;
+        }
+        #main-card {
+            background: var(--paper-bg);
+            max-width: 650px; width: 100%;
+            padding: 40px; border-radius: 2px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            border: 10px double var(--primary-gold);
+            position: relative;
+        }
+        #main-card::before {
+            content: "皇帝御览"; position: absolute; top: 10px; right: 10px;
+            border: 2px solid var(--deep-red); color: var(--deep-red);
+            padding: 5px; font-weight: bold; transform: rotate(15deg);
+        }
+        h1 { color: var(--deep-red); text-align: center; border-bottom: 2px solid var(--primary-gold); padding-bottom: 15px; }
+        .progress { text-align: center; font-size: 0.9em; color: #777; margin-bottom: 20px; }
+        .question { font-size: 1.25em; color: var(--ink-black); margin-bottom: 25px; line-height: 1.6; font-weight: bold; }
+        button {
+            display: block; width: 100%; padding: 18px; margin: 12px 0;
+            background: #fff; border: 1px solid var(--primary-gold);
+            cursor: pointer; transition: 0.3s; font-size: 1.05em; text-align: left;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.05);
+        }
+        button:hover { background: var(--primary-gold); color: white; transform: translateX(5px); }
+        #result-area { display: none; text-align: center; }
+        .code-display { font-size: 3em; color: var(--deep-red); letter-spacing: 10px; font-family: Georgia, serif; margin: 20px 0; }
+        .desc-text { text-align: left; line-height: 1.8; color: #444; background: rgba(197, 160, 89, 0.1); padding: 20px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+
+<div id="main-card">
+    <h1>资治通鉴·帝王鉴</h1>
+    <div id="quiz-area">
+        <div class="progress" id="progress-bar">第 1 / 16 题</div>
+        <div class="question" id="q-text">正在启奏...</div>
+        <div id="option-btns"></div>
+    </div>
+
+    <div id="result-area">
+        <h2>你的帝王人格代码</h2>
+        <div class="code-display" id="res-code"></div>
+        <div class="desc-text" id="res-desc"></div>
+        <button onclick="location.reload()" style="text-align: center; margin-top: 30px;">再次登基</button>
+    </div>
+</div>
+
+<script>
+    // 维度说明：
+    // M(武) vs C(文) | P(霸) vs I(王) | A(集) vs D(分) | R(变) vs T(守)
+    const questions = [
+        { q: "北境游牧部落连年犯边，朝中大臣多主张和亲，你意下如何？", a: "倾全国之兵出击，犁庭扫穴，永绝后患 (M)", b: "修筑长城，通商和亲，以经济手段分化敌部 (C)", dim: 0 },
+        { q: "朝中权臣功高盖主，百姓只知有将军而不知有天子，你会？", a: "密诏亲信搜罗罪证，雷霆手段将其族灭 (P)", b: "收其兵权，赐予高位虚职，以礼待之 (I)", dim: 1 },
+        { q: "关于各省的上奏文书，你的处理方式是？", a: "事无巨细皆亲自批阅，严控地方每一枚官印 (A)", b: "设立内阁/宰相，只抓大放小，给予地方决策权 (D)", dim: 2 },
+        { q: "前朝律法已施行百年，如今官场腐败严重，你会？", a: "推行新政，打破利益集团，哪怕动摇国本 (R)", b: "尊崇祖制，在现有框架内修补，求稳为上 (T)", dim: 3 },
+        { q: "国库亏空，急需军费补充，你会倾向于？", a: "向富商大贾征收“重税”，甚至抄没不法家产 (P)", b: "减免赋税，藏富于民，宁愿缩减宫廷开支 (I)", dim: 1 },
+        { q: "你的继承人应该是一位什么样的皇子？", a: "性格刚毅、通晓兵法，能开疆拓土者 (M)", b: "儒雅仁厚、深明礼教，能治理太平者 (C)", dim: 0 },
+        { q: "皇亲国戚违反大律，民愤极大，你会？", a: "王子犯法与庶民同罪，严惩不贷 (R)", b: "考虑皇室颜面与宗室稳定，法外施恩 (T)", dim: 3 },
+        { q: "你如何看待监察机构（如锦衣卫/御史台）？", a: "这是天子的耳目，必须绝对效忠且权力无限 (A)", b: "这是制衡体系的一部分，权力应受法律约束 (D)", dim: 2 },
+        { q: "邻国发生内乱，此时出兵可占领其土地，你会？", a: "机不可失，趁其病要其命，扩张版图 (M)", b: "师出无名非义战，不战而屈人之兵才是上策 (C)", dim: 0 },
+        { q: "一名能臣但人品有瑕，经常贪墨，你会？", a: "只要能办成大事，小节不拘，抓其把柄为我所用 (P)", b: "德才兼备方可为官，立即罢免以儆效尤 (I)", dim: 1 },
+        { q: "关于宗教或学说，你的政策是？", a: "废黜百家，独尊一术，统一万民思想 (A)", b: "兼容并蓄，只要不造反，任其自由发展 (D)", dim: 2 },
+        { q: "面对连年的自然灾害，你认为根本原因是？", a: "制度僵化导致救灾不力，必须从根源改革官僚体系 (R)", b: "上天示警，应反省自身，固守礼法寻求神明庇佑 (T)", dim: 3 },
+        { q: "修建宏大的宫殿或陵墓，你认为其主要作用是？", a: "彰显皇权尊严，震慑四海夷狄 (M)", b: "如果耗费民财，宁可终身住旧宫 (C)", dim: 0 },
+        { q: "当你的命令遭到群臣一致反对时，你会？", a: "独断专行，挑战权威者必受重罚 (A)", b: "反思自己的过失，采纳谏言修改旨意 (D)", dim: 2 },
+        { q: "你想在历史上留下什么样的评价？", a: "功盖寰宇，让后世敬畏的“始皇帝” (P)", b: "盛世慈父，让后世怀念的“千古仁君” (I)", dim: 1 },
+        { q: "科举选才时，你更倾向于录取哪类人？", a: "谈论实务、推崇新学的实干家 (R)", b: "通晓经典、克己复礼的保守派 (T)", dim: 3 }
+    ];
+
+    let currentIdx = 0;
+    let scores = [0, 0, 0, 0]; // M-C, P-I, A-D, R-T
+
+    function loadQ() {
+        const q = questions[currentIdx];
+        document.getElementById('progress-bar').innerText = `第 ${currentIdx + 1} / 16 题`;
+        document.getElementById('q-text').innerText = q.q;
+        document.getElementById('option-btns').innerHTML = `
+            <button onclick="handle(1)">${q.a}</button>
+            <button onclick="handle(-1)">${q.b}</button>
+        `;
+    }
+
+    function handle(val) {
+        scores[questions[currentIdx].dim] += val;
+        currentIdx++;
+        if (currentIdx < questions.length) loadQ();
+        else showRes();
+    }
+
+    function showRes() {
+        document.getElementById('quiz-area').style.display = 'none';
+        document.getElementById('result-area').style.display = 'block';
+
+        let code = "";
+        code += scores[0] >= 0 ? "M" : "C";
+        code += scores[1] >= 0 ? "P" : "I";
+        code += scores[2] >= 0 ? "A" : "D";
+        code += scores[3] >= 0 ? "R" : "T";
+
+        const empiMap = {
+            "MPAR": { name: "【铁血霸主】", bio: "代表人物：秦始皇、明太祖。你通过绝对的权力和激进的变革推动历史。你不仅征服了土地，更重塑了秩序。在《资治通鉴》中，你是那颗最刺眼却最无法忽视的孤星。" },
+            "CIAT": { name: "【太平守成者】", bio: "代表人物：汉景帝、嘉庆帝。你崇尚礼治，遵循传统，在集权与仁政之间寻找微妙的平衡。你的人生目标是维持帝国的稳定，让它在平庸中走向长久。" },
+            "MPDR": { name: "【理性实干家】", bio: "代表人物：雍正帝。你冷酷而务实，不迷信传统，只相信效率。你可能不被官僚喜欢，但你留下的国库却是最丰盈的。" },
+            "CIDT": { name: "【逍遥圣人】", bio: "代表人物：汉文帝、宋仁宗。你将权力关进笼子里，给百姓以自由。你是历史书中最温柔的注脚，甚至有人会忘记你的存在，但这正是你治世的最高境界。" },
+            "MIAT": { name: "【传统征服者】", bio: "代表人物：汉武帝、乾隆帝。你热爱功勋，但本质上又是个传统的维护者。你用祖宗留下的本钱去博取万世的名声，虽盛世显赫，却也暗藏危机。" },
+            "CPAR": { name: "【理想主义革新家】", bio: "代表人物：王莽。你试图用逻辑和理想来改造这个陈旧的世界，但你的激进往往会触动所有人的利益。你是孤独的实验者。" }
+        };
+
+        document.getElementById('res-code').innerText = code;
+        const res = empiMap[code] || { name: "【深不可测的统治者】", bio: "你的思维超越了常规的分类。你既能用铁腕镇压乱世，也能用柔情抚平民心。你是真正的天命所归，历史将由你本人来定义。" };
+        document.getElementById('res-desc').innerHTML = `<strong>${res.name}</strong><br><br>${res.bio}<br><br>你的维度分析：<br>武文倾向：${Math.abs(scores[0])}/4 | 霸王倾向：${Math.abs(scores[1])}/4 | 集分倾向：${Math.abs(scores[2])}/4 | 变守倾向：${Math.abs(scores[3])}/4`;
+    }
+
+    loadQ();
+</script>
+</body>
+</html>
+
+
